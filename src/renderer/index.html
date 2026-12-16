@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SarayLauncher</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="titlebar">
+      <div class="titlebar__brand">
+        <img src="../../assets/icon.png" alt="" class="titlebar__icon">
+        <span>SarayLauncher</span>
+        <small id="titleVersion">1.0.0</small>
+      </div>
+      <div class="titlebar__spacer"></div>
+      <div class="window-controls">
+        <button class="win-btn" id="winMin" title="Свернуть" aria-label="Свернуть">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg>
+        </button>
+        <button class="win-btn" id="winMax" title="Развернуть" aria-label="Развернуть">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1"/></svg>
+        </button>
+        <button class="win-btn win-btn--close" id="winClose" title="Закрыть" aria-label="Закрыть">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="logo-block">
+          <div class="logo"><img src="../../assets/icon.png" alt="SarayLauncher"></div>
+          <div class="logo-text">
+            <strong>Сарай</strong>
+            <span>launcher</span>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Разделы">
+          <button class="nav-item is-active" data-view="play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5z"/></svg>
+            <span>Играть</span>
+          </button>
+          <button class="nav-item" data-view="mods">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16.5l8 4 8-4"/></svg>
+            <span>Моды</span>
+            <span class="nav-count" id="navModsCount">—</span>
+          </button>
+          <button class="nav-item" data-view="settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M18 6l-1.6 1.6M7.6 16.4L6 18"/></svg>
+            <span>Настройки</span>
+          </button>
+        </nav>
+
+        <div class="build-note">
+          <span class="build-note__dot"></span>
+          <div>
+            <span>Сборка Сарай</span>
+            <b>1.21.1 · NeoForge</b>
+          </div>
+        </div>
+
+        <div class="sidebar-spacer"></div>
+
+        <button class="account-card" id="accountCard" title="Сменить аккаунт">
+          <span class="avatar" id="accountAvatar">?</span>
+          <span class="account-meta">
+            <b id="accountName">Войти</b>
+            <span id="accountType">аккаунт не выбран</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </aside>
+
+      <main class="content" id="content">
+        <section class="view is-active" data-view-panel="play">
+          <div class="hero">
+            <img class="hero__img" src="../../assets/icon.jpg" alt="">
+            <div class="hero__overlay"></div>
+            <div class="hero__top">
+              <span class="badge">Сборка «Сарай»</span>
+              <span class="badge badge--ghost" id="heroMods">Моды: —</span>
+            </div>
+            <div class="hero__body">
+              <h1>Minecraft<br><span>1.21.1</span></h1>
+              <p>NeoForge 21.1.267 · моды с автообновлением</p>
+              <div class="hero__actions">
+                <button class="btn-play" id="playBtn">
+                  <span class="btn-play__icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5-10-6.5z"/></svg>
+                  </span>
+                  <span id="playLabel">Играть</span>
+                </button>
+                <span class="hero__hint" id="playHint">Аккаунт не выбран</span>
+              </div>
+            </div>
+            <div class="hero__bottom">
+              <div class="stat"><span>Память</span><b id="statRam">—</b></div>
+              <div class="stat"><span>Java</span><b id="statJava">—</b></div>
+              <div class="stat"><span>Моды</span><b id="statMods">—</b></div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="card status-card">
+              <div class="card__head">
+                <h3>Состояние сборки</h3>
+                <button class="link-btn" id="checkFilesBtn">Моды</button>
+              </div>
+              <div class="status-row">
+                <span class="status-dot" id="dotAccount"></span>
+                <span>Аккаунт</span>
+                <b id="statusAccount">не выбран</b>
+              </div>
+              <div class="status-row">
+                <span class="status-dot" id="dotGame"></span>
+                <span>Файлы Minecraft</span>
+                <b id="statusGame">проверятся при запуске</b>
+              </div>
+              <div class="status-row">
+                <span class="status-dot" id="dotNeo"></span>
+                <span>NeoForge 21.1.267</span>
+                <b id="statusNeo">проверятся при запуске</b>
+              </div>
+              <div class="status-row">
+                <span class="status-dot" id="dotMods"></span>
+                <span>Моды</span>
+                <b id="statusMods">—</b>
+              </div>
+            </div>
+
+            <div class="card progress-card" id="progressCard">
+              <div class="card__head">
+                <h3>Активность</h3>
+                <span class="progress-percent" id="progressPercent">0%</span>
+              </div>
+              <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+              <div class="progress-title" id="progressTitle">Готов к запуску</div>
+              <div class="progress-detail" id="progressDetail">Выберите аккаунт и нажмите «Играть».</div>
+              <div class="progress-stage" id="progressStage">ожидание</div>
+            </div>
+          </div>
+
+          <div class="console is-collapsed" id="console">
+            <div class="console__head">
+              <div class="console__title">
+                <span class="console__dot"></span>
+                Журнал
+                <span class="console__count" id="logCount">0</span>
+              </div>
+              <div class="console__tools">
+                <button class="link-btn" id="clearLog">Очистить</button>
+                <button class="link-btn" id="toggleLog">Развернуть</button>
+              </div>
+            </div>
+            <div class="console__body" id="consoleBody"></div>
+          </div>
+        </section>
+
+        <section class="view" data-view-panel="mods">
+          <div class="page-head">
+            <div>
+              <span class="eyebrow">Автообновление</span>
+              <h2>Моды</h2>
+              <p id="modsSource" class="page-sub">https://dl.vlados63k.bond/saray/mods/list.json</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" id="modsRefresh">Проверить</button>
+              <button class="btn btn--primary" id="modsSync">Обновить моды</button>
+            </div>
+          </div>
+
+          <div class="banner" id="modsBanner" hidden></div>
+
+          <div class="summary-row">
+            <div class="chip"><b id="modsTotal">0</b><span>в списке</span></div>
+            <div class="chip chip--ok"><b id="modsOk">0</b><span>актуальны</span></div>
+            <div class="chip chip--warn"><b id="modsUpdates">0</b><span>к обновлению</span></div>
+            <div class="chip"><b id="modsMissing">0</b><span>не установлены</span></div>
+            <div class="chip chip--muted"><b id="modsUser">0</b><span>вручную</span></div>
+          </div>
+
+          <div class="card mods-card">
+            <div class="mods-head">
+              <span>Файл</span>
+              <span>Размер</span>
+              <span>Статус</span>
+            </div>
+            <div class="mods-list" id="modsList">
+              <div class="empty-state">Нажмите «Проверить», чтобы получить список модов.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" data-view-panel="settings">
+          <div class="page-head">
+            <div>
+              <span class="eyebrow">Конфигурация</span>
+              <h2>Настройки</h2>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--primary" id="saveSettings">Сохранить</button>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card">
+              <h3>Аккаунт</h3>
+              <div class="account-row">
+                <span class="avatar avatar--lg" id="settingsAvatar">?</span>
+                <div class="account-row__text">
+                  <b id="settingsAccountName">Аккаунт не выбран</b>
+                  <span id="settingsAccountType">Войдите, чтобы играть</span>
+                </div>
+                <div class="account-row__actions">
+                  <button class="btn btn--small" id="settingsAccountBtn">Сменить</button>
+                  <button class="btn btn--small btn--ghost" id="settingsLogout">Выйти</button>
+                </div>
+              </div>
+              <p class="hint">Оффлайн-режим подходит для серверов с <code>online-mode=false</code>. Ely.by — для серверов с поддержкой Ely.by.</p>
+            </div>
+
+            <div class="card">
+              <h3>Память</h3>
+              <div class="field-row">
+                <label class="field"><span>Минимум, МБ</span><input type="number" id="memMin" min="512" max="32768" step="256"></label>
+                <label class="field"><span>Максимум, МБ</span><input type="number" id="memMax" min="512" max="65536" step="256"></label>
+              </div>
+              <input type="range" id="memRange" min="1024" max="16384" step="512" class="range">
+              <p class="hint" id="ramHint">Рекомендуется 4–8 ГБ для сборки с модами.</p>
+            </div>
+
+            <div class="card">
+              <h3>Java</h3>
+              <div class="java-info" id="javaInfo">
+                <span class="status-dot"></span>
+                <div><b>Не найдена</b><span>Будет установлена при первом запуске</span></div>
+              </div>
+              <div class="row-buttons">
+                <button class="btn btn--small" id="javaDetect">Найти</button>
+                <button class="btn btn--small" id="javaInstall">Установить Java 21</button>
+                <button class="btn btn--small btn--ghost" id="javaPick">Указать путь</button>
+                <button class="btn btn--small btn--ghost" id="javaAuto">Авто</button>
+              </div>
+              <p class="hint">Minecraft 1.21.1 требует Java 21+. Пароль и токены хранятся только локально.</p>
+            </div>
+
+            <div class="card">
+              <h3>Папка игры</h3>
+              <code class="path" id="gamePathText">—</code>
+              <div class="row-buttons">
+                <button class="btn btn--small" id="pickGameDir">Изменить</button>
+                <button class="btn btn--small btn--ghost" id="openGameDir">Открыть</button>
+                <button class="btn btn--small btn--ghost" id="openModsDir">mods</button>
+                <button class="btn btn--small btn--ghost" id="openLogsDir">логи</button>
+              </div>
+              <p class="hint">В папке хранятся версии, библиотеки, моды и сохранения.</p>
+            </div>
+
+            <div class="card">
+              <h3>Моды</h3>
+              <label class="switch">
+                <input type="checkbox" id="autoMods">
+                <span class="switch__ui"></span>
+                <span>Обновлять моды перед запуском</span>
+              </label>
+              <label class="field field--wide"><span>Сервер модов</span><input type="url" id="modsUrl" spellcheck="false"></label>
+              <p class="hint">Список берётся из <code>list.json</code>. Файлы, добавленные вручную, не удаляются.</p>
+            </div>
+
+            <div class="card about-card">
+              <h3>О лаунчере</h3>
+              <div class="about-row"><span>Версия</span><b id="aboutVersion">1.0.0</b></div>
+              <div class="about-row"><span>Minecraft</span><b>1.21.1</b></div>
+              <div class="about-row"><span>NeoForge</span><b>21.1.267</b></div>
+              <div class="about-row"><span>Сервер модов</span><b id="aboutModsHost">dl.vlados63k.bond</b></div>
+              <div class="row-buttons">
+                <button class="btn btn--small btn--ghost" id="openConfigDir">Конфигурация</button>
+                <button class="btn btn--small btn--ghost" id="openCrashDir">Крэш-репорты</button>
+              </div>
+              <p class="hint">Стойте! 🤦 Я так не могу общаться! 😠 Белая липкая жидкость везде разлилась по моему экрану! О-оу! 🤔 Теперь я не могу нормально печатать! ☹️</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal" id="accountModal" hidden>
+    <div class="modal__backdrop" data-close-modal></div>
+    <div class="modal__card" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+      <header class="modal__head">
+        <h3 id="accountModalTitle">Аккаунт</h3>
+        <button class="win-btn" data-close-modal aria-label="Закрыть">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+        </button>
+      </header>
+
+      <div class="tabs" role="tablist">
+        <button class="tab is-active" data-auth-tab="offline" role="tab">Оффлайн</button>
+        <button class="tab" data-auth-tab="elyby" role="tab">Ely.by</button>
+      </div>
+
+      <form class="auth-form is-active" id="offlineForm" autocomplete="off">
+        <label class="field field--wide">
+          <span>Никнейм</span>
+          <input id="offlineNick" maxlength="16" placeholder="Steve" spellcheck="false">
+        </label>
+        <p class="hint">3–16 символов: латиница, цифры и «_». UUID генерируется по никнейму.</p>
+        <button class="btn btn--primary btn--block" type="submit" id="offlineSubmit">Играть оффлайн</button>
+      </form>
+
+      <form class="auth-form" id="elyForm" autocomplete="off">
+        <label class="field field--wide">
+          <span>E-mail или логин</span>
+          <input id="elyUser" autocomplete="username" spellcheck="false" placeholder="user@example.com">
+        </label>
+        <label class="field field--wide">
+          <span>Пароль</span>
+          <input id="elyPass" type="password" autocomplete="current-password" placeholder="••••••••">
+        </label>
+        <label class="field field--wide" id="elyTotpWrap" hidden>
+          <span>Код двухфакторной аутентификации</span>
+          <input id="elyTotp" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+        </label>
+        <p class="hint" id="elyHint">Пароль не сохраняется — только токен сессии Ely.by.</p>
+        <button class="btn btn--primary btn--block" type="submit" id="elySubmit">Войти через Ely.by</button>
+      </form>
+
+      <div class="auth-error" id="authError" hidden></div>
+      <div class="modal__foot">
+        Аккаунт Ely.by создаётся на <button class="link-btn" id="elySite">account.ely.by</button>.
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

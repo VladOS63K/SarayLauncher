@@ -1,0 +1,64 @@
+{
+  "name": "saraylauncher",
+  "version": "1.0.0",
+  "description": "SarayLauncher — лаунчер Minecraft 1.21.1 NeoForge",
+  "main": "src/main/index.js",
+  "type": "commonjs",
+  "author": "Saray",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux"
+  },
+  "dependencies": {
+    "@xmcl/core": "2.14.0",
+    "@xmcl/installer": "6.0.1",
+    "@xmcl/task": "4.1.1",
+    "@xmcl/unzip": "2.1.2",
+    "@xmcl/user": "4.4.2",
+    "undici": "7.2.3"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "xyz.vlados63k.saraylauncher",
+    "productName": "SarayLauncher",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "synopsis": "Minecraft 1.21.1 NeoForge launcher"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png",
+      "category": "public.app-category.games"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-${version}-setup.${ext}"
+    }
+  }
+}
