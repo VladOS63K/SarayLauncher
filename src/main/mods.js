@@ -13,40 +13,72 @@ const {
   basenameSafe,
   isHttpUrl,
   toInt,
+  mapPool,
+  errorText,
 } = require('./util');
 
 const STATE_DIR = '.saray';
-const STATE_FILE = 'mods-state.json';
 const HASH_FIELDS = [
   ['sha1', ['sha1', 'sha1sum', 'hash']],
   ['sha256', ['sha256', 'sha256sum']],
   ['md5', ['md5', 'md5sum']],
 ];
 
+/**
+ * Набор файлов, который лаунчер держит в актуальном состоянии.
+ * `probeIntervalMs` — как часто сверять уже скачанные файлы с сервером
+ * (в списке только имена, поэтому сверка — это HEAD-запрос на каждый файл).
+ */
+const MODS_COLLECTION = {
+  key: 'mods',
+  label: 'Моды',
+  dir: 'mods',
+  stateFile: 'mods-state.json',
+  extensions: ['.jar'],
+  probeIntervalMs: 0,
+};
+
+const EMOTES_COLLECTION = {
+  key: 'emotes',
+  label: 'Эмоции',
+  dir: 'emotes',
+  stateFile: 'emotes-state.json',
+  extensions: null, // .json + .png и что угодно ещё
+  probeIntervalMs: 12 * 60 * 60 * 1000,
+};
+
+const DOWNLOAD_CONCURRENCY = 6;
+const PROBE_CONCURRENCY = 12;
+
+function collectionDir(gamePath, collection = MODS_COLLECTION) {
+  return path.join(gamePath, collection.dir || 'mods');
+}
+
 function modsDirectory(gamePath) {
-  return path.join(gamePath, 'mods');
+  return collectionDir(gamePath, MODS_COLLECTION);
 }
 
-function statePath(gamePath) {
-  return path.join(gamePath, STATE_DIR, STATE_FILE);
+function statePath(gamePath, collection = MODS_COLLECTION) {
+  return path.join(gamePath, STATE_DIR, collection.stateFile || 'mods-state.json');
 }
 
-async function loadState(gamePath) {
+async function loadState(gamePath, collection = MODS_COLLECTION) {
   try {
-    const raw = await fsp.readFile(statePath(gamePath), 'utf8');
+    const raw = await fsp.readFile(statePath(gamePath, collection), 'utf8');
     const parsed = JSON.parse(raw);
     return {
       updatedAt: parsed.updatedAt || null,
+      checkedAt: parsed.checkedAt || null,
       source: parsed.source || null,
       items: parsed.items && typeof parsed.items === 'object' ? parsed.items : {},
     };
   } catch {
-    return { updatedAt: null, source: null, items: {} };
+    return { updatedAt: null, checkedAt: null, source: null, items: {} };
   }
 }
 
-async function saveState(gamePath, state) {
-  const file = statePath(gamePath);
+async function saveState(gamePath, collection, state) {
+  const file = statePath(gamePath, collection);
   await ensureDir(path.dirname(file));
   const tmp = `${file}.tmp`;
   await fsp.writeFile(tmp, JSON.stringify(state, null, 2));
@@ -178,8 +210,8 @@ function statusFor(item, local, previous) {
   return 'ok';
 }
 
-async function scanLocalMods(gamePath) {
-  const dir = modsDirectory(gamePath);
+async function scanLocalMods(gamePath, collection = MODS_COLLECTION) {
+  const dir = collectionDir(gamePath, collection);
   const result = new Map();
   let entries = [];
   try {
@@ -197,12 +229,12 @@ async function scanLocalMods(gamePath) {
 }
 
 /**
- * Возвращает состояние модов: что установлено, что устарело, чего не хватает.
+ * Возвращает состояние набора: что установлено, что устарело, чего не хватает.
  * При недоступности сервера возвращает локальный список и текст ошибки.
  */
-async function inspectMods(gamePath, baseUrl) {
-  const state = await loadState(gamePath);
-  const local = await scanLocalMods(gamePath);
+async function inspectCollection(gamePath, baseUrl, { collection = MODS_COLLECTION } = {}) {
+  const state = await loadState(gamePath, collection);
+  const local = await scanLocalMods(gamePath, collection);
   let manifest = null;
   let error = null;
 
@@ -256,7 +288,8 @@ async function inspectMods(gamePath, baseUrl) {
     serverOnline: Boolean(manifest),
     updatedAt: state.updatedAt,
     source: manifest?.url || state.source || listJsonUrl(baseUrl),
-    directory: modsDirectory(gamePath),
+    directory: collectionDir(gamePath, collection),
+    collection: collection.key,
     counts: {
       total: items.length,
       ok: items.filter((item) => item.status === 'ok').length,
@@ -291,19 +324,35 @@ function remoteChanged(previous, probe) {
 }
 
 /**
- * Синхронизирует папку mods с list.json.
+ * Синхронизирует папку набора (`mods`, `emotes`) с его list.json.
  * Удаляет только файлы, которые ранее поставил сам лаунчер.
+ *
+ * `force` — сверять с сервером файлы, даже если проверяли недавно.
  */
-async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
-  const state = await loadState(gamePath);
-  const dir = modsDirectory(gamePath);
+async function syncCollection(gamePath, baseUrl, {
+  collection = MODS_COLLECTION,
+  onProgress = () => {},
+  force = false,
+} = {}) {
+  const label = collection.label || 'файлы';
+  const state = await loadState(gamePath, collection);
+  const dir = collectionDir(gamePath, collection);
   await ensureDir(dir);
 
-  onProgress({ phase: 'check', message: 'Получение списка модов…', percent: 0 });
+  onProgress({ phase: 'check', message: 'Получение списка…', percent: 0 });
   const manifest = await fetchManifest(baseUrl);
   const remoteNames = new Set(manifest.items.map((item) => item.name));
 
+  const interval = Number(collection.probeIntervalMs) || 0;
+  const recentlyChecked = !force
+    && interval > 0
+    && Boolean(state.checkedAt)
+    && Date.now() - state.checkedAt < interval;
+
   const plan = [];
+  const toProbe = [];
+  let skippedProbe = false;
+
   for (const item of manifest.items) {
     const file = path.join(dir, item.name);
     const exists = await pathExists(file);
@@ -311,7 +360,6 @@ async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
     const previous = state.items[item.name];
 
     let need = !exists;
-    let probeInfo = null;
     if (!need && item.hash) {
       if (previous?.sha1 === item.hash.hash && (!item.size || size === item.size)) {
         need = false;
@@ -326,27 +374,55 @@ async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
       need = size !== item.size;
     } else if (!need && !item.hash && !item.size) {
       // В списке только имена файлов — сверяемся с заголовками сервера.
-      probeInfo = await probeRemote(item.url);
-      if (previous) {
-        need = remoteChanged(previous, probeInfo);
+      if (previous && recentlyChecked) {
+        skippedProbe = true;
       } else {
-        // Первый проход: файл, уже лежащий локально с тем же размером, не качаем.
-        need = !(probeInfo?.size && probeInfo.size === size);
+        toProbe.push(item.name);
       }
     }
 
     // Файл в плане, даже если не требует загрузки: нужен для состояния.
-    plan.push({ item, need, file, probe: probeInfo });
+    plan.push({ item, need, file, size, previous, probe: null });
+  }
+
+  let probed = false;
+  if (toProbe.length) {
+    probed = true;
+    const probeNames = new Set(toProbe);
+    const targets = plan.filter((entry) => probeNames.has(entry.item.name));
+    const probes = await mapPool(targets, PROBE_CONCURRENCY, (entry) => probeRemote(entry.item.url));
+    targets.forEach((entry, index) => {
+      const probe = probes[index];
+      entry.probe = probe;
+      if (entry.previous) {
+        entry.need = remoteChanged(entry.previous, probe);
+      } else {
+        // Первый проход: файл, уже лежащий локально с тем же размером, не качаем.
+        entry.need = !(probe?.size && probe.size === entry.size);
+      }
+    });
   }
 
   const toDownload = plan.filter((entry) => entry.need);
+  const total = toDownload.length;
   let completed = 0;
   let totalBytes = 0;
   const failures = [];
   const installed = { ...state.items };
 
+  const report = (message, extra = {}) => {
+    onProgress({
+      phase: 'download',
+      message,
+      current: completed,
+      total,
+      percent: total ? Math.min(100, (completed / total) * 100) : 0,
+      ...extra,
+    });
+  };
+
   // Файлы, совпавшие с сервером, но ещё не отмеченные в состоянии
-  // (например, папку mods скопировали вручную) — фиксируем, чтобы ими управлять.
+  // (например, папку скопировали вручную) — фиксируем, чтобы ими управлять.
   for (const entry of plan) {
     if (entry.need || installed[entry.item.name]) continue;
     try {
@@ -364,35 +440,16 @@ async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
     }
   }
 
-  for (const entry of toDownload) {
+  await mapPool(toDownload, DOWNLOAD_CONCURRENCY, async (entry) => {
     const { item, file } = entry;
-    const index = completed;
-    onProgress({
-      phase: 'download',
-      message: item.name,
-      current: index,
-      total: toDownload.length,
-      percent: toDownload.length ? (index / toDownload.length) * 100 : 0,
-      filePercent: 0,
-    });
+    report(item.name, { filePercent: 0 });
 
     try {
       const result = await downloadFile(item.url, file, {
         expectedSha1: item.hash?.algorithm === 'sha1' ? item.hash.hash : undefined,
         expectedSize: item.size || undefined,
         timeout: 120_000,
-        onProgress: (p) => {
-          onProgress({
-            phase: 'download',
-            message: item.name,
-            current: index,
-            total: toDownload.length,
-            percent: toDownload.length
-              ? ((index + p.percent / 100) / toDownload.length) * 100
-              : 0,
-            filePercent: p.percent,
-          });
-        },
+        onProgress: (p) => report(item.name, { filePercent: p.percent }),
       });
 
       if (item.hash && item.hash.algorithm !== 'sha1') {
@@ -413,7 +470,7 @@ async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
       };
       totalBytes += result.size;
     } catch (error) {
-      failures.push(`${item.name}: ${error.message}`);
+      failures.push(`${item.name}: ${errorText(error)}`);
       if (await pathExists(file) && state.items[item.name]) {
         installed[item.name] = state.items[item.name];
       } else {
@@ -421,10 +478,11 @@ async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
       }
     } finally {
       completed += 1;
+      report(item.name);
     }
-  }
+  });
 
-  // Убираем моды, которые лаунчер ставил раньше, но которых больше нет в списке.
+  // Убираем файлы, которые лаунчер ставил раньше, но которых больше нет в списке.
   const removed = [];
   for (const name of Object.keys(state.items)) {
     if (remoteNames.has(name)) continue;
@@ -450,36 +508,47 @@ async function syncMods(gamePath, baseUrl, onProgress = () => {}) {
 
   const nextState = {
     updatedAt: Date.now(),
+    // Время последней сверки с сервером: если часть файлов мы намеренно
+    // не проверяли, оставляем прежнее значение, чтобы интервал истёк сам.
+    checkedAt: failures.length || skippedProbe ? (state.checkedAt || null) : Date.now(),
     source: manifest.url,
     items: installed,
   };
-  await saveState(gamePath, nextState);
+  await saveState(gamePath, collection, nextState);
 
-  onProgress({ phase: 'done', message: 'Моды обновлены', percent: 100 });
+  onProgress({ phase: 'done', message: `${label} обновлены`, percent: 100 });
 
   if (failures.length) {
-    const error = new Error(`Не удалось обновить ${failures.length} мод(ов):\n${failures.join('\n')}`);
+    const error = new Error(`${label}: не удалось обновить ${failures.length} файл(ов):\n${failures.join('\n')}`);
     error.code = 'PARTIAL_SYNC';
-    error.details = { failures, removed, downloaded: toDownload.length - failures.length };
+    error.details = { failures, removed, downloaded: total - failures.length };
     throw error;
   }
 
   return {
     source: manifest.url,
-    downloaded: toDownload.length,
+    downloaded: total,
     removed,
     bytes: totalBytes,
     items: manifest.items.length,
     updatedAt: nextState.updatedAt,
+    checkedAt: nextState.checkedAt,
+    collection: collection.key,
   };
 }
 
-async function cachedSummary(gamePath) {
-  const state = await loadState(gamePath);
+async function cachedSummary(gamePath, collection = MODS_COLLECTION) {
+  const state = await loadState(gamePath, collection);
+  const extensions = collection.extensions;
   let count = 0;
   try {
-    const entries = await fsp.readdir(modsDirectory(gamePath), { withFileTypes: true });
-    count = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.jar')).length;
+    const entries = await fsp.readdir(collectionDir(gamePath, collection), { withFileTypes: true });
+    count = entries.filter((entry) => {
+      if (!entry.isFile()) return false;
+      if (!extensions) return true;
+      const name = entry.name.toLowerCase();
+      return extensions.some((ext) => name.endsWith(ext));
+    }).length;
   } catch {
     count = 0;
   }
@@ -487,17 +556,34 @@ async function cachedSummary(gamePath) {
     count,
     managed: Object.keys(state.items).length,
     updatedAt: state.updatedAt,
+    checkedAt: state.checkedAt,
     source: state.source,
+    collection: collection.key,
   };
 }
 
+/* ---------- обёртки для привычных вызовов ---------- */
+
+function inspectMods(gamePath, baseUrl) {
+  return inspectCollection(gamePath, baseUrl, { collection: MODS_COLLECTION });
+}
+
+function syncMods(gamePath, baseUrl, onProgress = () => {}) {
+  return syncCollection(gamePath, baseUrl, { collection: MODS_COLLECTION, onProgress });
+}
+
 module.exports = {
+  MODS_COLLECTION,
+  EMOTES_COLLECTION,
   modsDirectory,
+  collectionDir,
   statePath,
   loadState,
   fetchManifest,
   normalizeManifest,
+  inspectCollection,
   inspectMods,
+  syncCollection,
   syncMods,
   cachedSummary,
   listJsonUrl,

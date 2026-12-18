@@ -159,9 +159,29 @@ async function fetchJson(url, options = {}) {
 
 /**
  * Скачивает файл во временный путь, проверяет хеш и атомарно переименовывает.
+ * Сетевые сбои повторяются: в наборе эмоций больше полутора тысяч файлов,
+ * и одиночный таймаут не должен оставлять список недокачанным.
  * @returns {Promise<{sha1: string, size: number, headers: Headers}>}
  */
 async function downloadFile(url, destination, options = {}) {
+  const attempts = Math.max(1, Number(options.retries ?? 2) + 1);
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await downloadFileOnce(url, destination, options);
+    } catch (error) {
+      lastError = error;
+      const retriable = !(error instanceof HttpError && error.status >= 400 && error.status < 500)
+        && !/повреждён/.test(String(error.message || ''));
+      if (attempt >= attempts || !retriable) break;
+      await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+    }
+  }
+  throw lastError;
+}
+
+async function downloadFileOnce(url, destination, options = {}) {
   const {
     onProgress,
     expectedSha1,
@@ -238,6 +258,26 @@ function toInt(value, fallback = 0) {
 }
 
 /**
+ * Параллельная обработка с ограничением: 1624 файла эмоций последовательно
+ * означали бы минуты ожидания даже при быстром сервере.
+ */
+async function mapPool(items, limit, fn) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const size = Math.max(1, Math.min(Number(limit) || 1, items.length));
+  const workers = Array.from({ length: size }, async () => {
+    for (;;) {
+      const index = cursor;
+      cursor += 1;
+      if (index >= items.length) return;
+      results[index] = await fn(items[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+/**
  * Текст ошибки для журнала и UI. Загрузчики бросают AggregateError без message —
  * без разбора вложенных причин пользователь видит пустое «Неизвестная ошибка».
  */
@@ -288,6 +328,7 @@ module.exports = {
   downloadFile,
   getDownloadsDispatcher,
   toInt,
+  mapPool,
   errorText,
   stripAnsi,
   isHttpUrl,

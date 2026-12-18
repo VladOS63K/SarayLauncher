@@ -10,8 +10,9 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "pack": "electron-builder --dir",
-    "dist": "electron-builder",
-    "dist:linux": "electron-builder --linux"
+    "dist": "electron-builder --linux --windows",
+    "dist:linux": "electron-builder --linux",
+    "dist:windows": "electron-builder --windows"
   },
   "dependencies": {
     "@xmcl/core": "2.14.0",

@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('saray', {
 
   inspectMods: () => invoke('mods:inspect'),
   syncMods: () => invoke('mods:sync'),
+  inspectEmotes: () => invoke('emotes:inspect'),
+  syncEmotes: () => invoke('emotes:sync'),
 
   launch: () => invoke('game:launch'),
   isGameRunning: () => invoke('game:isRunning'),

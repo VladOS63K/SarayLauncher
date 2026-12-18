@@ -4,9 +4,10 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('node:path');
 const os = require('node:os');
 
-const { ConfigStore, memoryCeiling } = require('./config');
+const { ConfigStore, memoryCeiling, resolveEmotesUrl, SERVER_ENTRY } = require('./config');
 const auth = require('./auth');
 const mods = require('./mods');
+const servers = require('./servers');
 const javaManager = require('./java');
 const game = require('./game');
 const { ensureDir, isHttpUrl, errorText } = require('./util');
@@ -27,6 +28,7 @@ let gameProcess = null;
 let javaCache = null;
 let lastProgressAt = 0;
 let modsSyncing = false;
+let emotesSyncPromise = null;
 
 const ASSETS = path.join(__dirname, '..', '..', 'assets');
 const PRELOAD = path.join(__dirname, '..', 'preload', 'index.js');
@@ -38,6 +40,82 @@ function defaultGamePath() {
 
 function gamePath() {
   return game.resolveGamePath(store, defaultGamePath());
+}
+
+function emotesUrl() {
+  return resolveEmotesUrl(store.get('modsBaseUrl'));
+}
+
+/**
+ * Догружает эмоции Emotecraft в `<папка игры>/emotes`.
+ * Одновременно выполняется только один проход; вызывающий получает его же промис.
+ * Автоматические проходы уважают выключатель в настройках, ручной — нет.
+ */
+function syncEmotes({ force = false, manual = false } = {}) {
+  if (emotesSyncPromise) return emotesSyncPromise;
+  if (!manual && store.get('autoUpdateEmotes') === false) return Promise.resolve(null);
+
+  const root = gamePath();
+  const baseUrl = emotesUrl();
+
+  emotesSyncPromise = (async () => {
+    progress({ stage: 'emotes', title: 'Эмоции', detail: 'Получение списка…', percent: 0 });
+    try {
+      const result = await mods.syncCollection(root, baseUrl, {
+        collection: mods.EMOTES_COLLECTION,
+        force,
+        onProgress: (update) => {
+          if (update.phase === 'check') return;
+          const suffix = update.total ? ` (${update.current}/${update.total})` : '';
+          progress({
+            stage: 'emotes',
+            title: 'Эмоции',
+            detail: `${update.message || ''}${suffix}`.trim(),
+            percent: update.percent || 0,
+          });
+        },
+      });
+      log(
+        'info',
+        `Эмоции: загружено ${result.downloaded}, удалено ${result.removed.length}, всего в списке ${result.items}.`,
+      );
+      if (!result.downloaded && result.checkedAt) {
+        progress({ stage: 'emotes', title: 'Эмоции', detail: 'Актуальны', percent: 100 });
+      }
+      return result;
+    } catch (error) {
+      if (error.code === 'PARTIAL_SYNC') {
+        log('warn', `Часть эмоций не обновилась: ${errorText(error)}`);
+      } else {
+        log('warn', `Эмоции не обновлены: ${errorText(error)}`);
+      }
+      throw error;
+    } finally {
+      emotesSyncPromise = null;
+      broadcastState().catch(() => {});
+    }
+  })();
+
+  return emotesSyncPromise;
+}
+
+/** Добавляет сервер сборки в servers.dat, ничего не затирая. */
+async function ensureGameServer(root) {
+  try {
+    const result = await servers.ensureServer(path.join(root, 'servers.dat'), SERVER_ENTRY);
+    if (result.backup) {
+      log('warn', `servers.dat повреждён, сохранена копия: ${result.backup}`);
+    }
+    if (result.added) {
+      log('info', `Сервер «${SERVER_ENTRY.name}» (${SERVER_ENTRY.ip}) добавлен в список серверов.`);
+    } else if (result.matchedBy === 'name') {
+      log('info', `Сервер «${SERVER_ENTRY.name}» уже в списке (${result.existing}).`);
+    } else if (result.matchedBy === 'address') {
+      log('info', `Сервер «${SERVER_ENTRY.name}» уже в списке.`);
+    }
+  } catch (error) {
+    log('warn', `Не удалось обновить список серверов: ${errorText(error)}`);
+  }
 }
 
 function send(channel, payload) {
@@ -105,7 +183,9 @@ function safeWindowState() {
       javaPath: store.get('javaPath'),
       gamePath: root,
       autoUpdateMods: store.get('autoUpdateMods') !== false,
+      autoUpdateEmotes: store.get('autoUpdateEmotes') !== false,
       modsBaseUrl: store.get('modsBaseUrl'),
+      emotesBaseUrl: emotesUrl(),
     },
     accountTypes: ['offline', 'elyby'],
     game: {
@@ -133,6 +213,7 @@ async function buildState() {
   const installedNeoForge = await game.findInstalledNeoForge(root, store.get('versionId'));
   const vanillaInstalled = await game.isVanillaReady(root);
   const modsSummary = await mods.cachedSummary(root);
+  const emotesSummary = await mods.cachedSummary(root, mods.EMOTES_COLLECTION);
   return {
     ...safeWindowState(),
     java: {
@@ -141,6 +222,8 @@ async function buildState() {
       recommendedMajor: javaManager.RECOMMENDED_MAJOR,
     },
     modsSummary,
+    emotesSummary,
+    emotesSyncing: Boolean(emotesSyncPromise),
     game: {
       ...safeWindowState().game,
       vanillaInstalled,
@@ -331,6 +414,10 @@ function registerIpc() {
       next.autoUpdateMods = Boolean(patch.autoUpdateMods);
     }
 
+    if ('autoUpdateEmotes' in patch) {
+      next.autoUpdateEmotes = Boolean(patch.autoUpdateEmotes);
+    }
+
     if ('modsBaseUrl' in patch) {
       const url = String(patch.modsBaseUrl || '').trim();
       if (!isHttpUrl(url)) throw new Error('Адрес сервера модов должен начинаться с http(s)://');
@@ -396,6 +483,7 @@ function registerIpc() {
     const targets = {
       game: root,
       mods: path.join(root, 'mods'),
+      emotes: path.join(root, 'emotes'),
       logs: path.join(root, 'logs'),
       crashReports: path.join(root, 'crash-reports'),
       config: app.getPath('userData'),
@@ -456,6 +544,24 @@ function registerIpc() {
     } finally {
       modsSyncing = false;
       progress({ stage: 'mods', title: 'Моды', detail: '', percent: 100 });
+    }
+  });
+
+  handle('emotes:inspect', async () => {
+    const result = await mods.inspectCollection(gamePath(), emotesUrl(), {
+      collection: mods.EMOTES_COLLECTION,
+    });
+    if (result.error) log('warn', `Сервер эмоций недоступен: ${result.error}`);
+    return result;
+  });
+
+  handle('emotes:sync', async () => {
+    try {
+      return await syncEmotes({ force: true, manual: true });
+    } catch (error) {
+      const wrapped = new Error(errorText(error));
+      wrapped.code = error.code || 'ERROR';
+      throw wrapped;
     }
   });
 
@@ -528,6 +634,11 @@ function registerIpc() {
           }
         }
       }
+
+      await ensureGameServer(root);
+
+      // Эмоции косметические: не задерживаем из-за них запуск, качаем в фоне.
+      syncEmotes().catch(() => {});
 
       progress({ stage: 'launch', title: 'Запуск Minecraft', detail: versionId, percent: 98 });
       launchedChild = await game.launchGame({
@@ -607,6 +718,7 @@ app.whenReady().then(async () => {
   store = new ConfigStore(app.getPath('userData'));
   await ensureDir(gamePath());
   await ensureDir(path.join(gamePath(), 'mods'));
+  await ensureDir(path.join(gamePath(), 'emotes'));
 
   registerIpc();
   createWindow();
@@ -620,6 +732,12 @@ app.whenReady().then(async () => {
       })
       .catch(() => {});
   }
+
+  // Эмоций бывает больше полутора тысяч файлов — начинаем качать заранее,
+  // чтобы к моменту нажатия «Играть» папка уже была заполнена.
+  setTimeout(() => {
+    if (!emotesSyncPromise) syncEmotes().catch(() => {});
+  }, 4000);
 }).catch((error) => {
   console.error(error);
   app.quit();

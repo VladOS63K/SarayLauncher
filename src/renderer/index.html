@@ -183,6 +183,19 @@
             <div class="chip chip--muted"><b id="modsUser">0</b><span>вручную</span></div>
           </div>
 
+          <div class="card emotes-card">
+            <div class="card__head">
+              <div>
+                <h3>Эмоции</h3>
+                <p class="page-sub" id="emotesInfo">Emotecraft · ещё не проверялись</p>
+              </div>
+              <div class="page-actions">
+                <span class="chip"><b id="emotesTotal">0</b><span>файлов</span></span>
+                <button class="btn" id="emotesSync">Обновить</button>
+              </div>
+            </div>
+          </div>
+
           <div class="card mods-card">
             <div class="mods-head">
               <span>Файл</span>
@@ -255,18 +268,26 @@
                 <button class="btn btn--small" id="pickGameDir">Изменить</button>
                 <button class="btn btn--small btn--ghost" id="openGameDir">Открыть</button>
                 <button class="btn btn--small btn--ghost" id="openModsDir">mods</button>
+                <button class="btn btn--small btn--ghost" id="openEmotesDir">эмоции</button>
                 <button class="btn btn--small btn--ghost" id="openLogsDir">логи</button>
               </div>
               <p class="hint">В папке хранятся версии, библиотеки, моды и сохранения.</p>
             </div>
 
             <div class="card">
-              <h3>Моды</h3>
-              <label class="switch">
-                <input type="checkbox" id="autoMods">
-                <span class="switch__ui"></span>
-                <span>Обновлять моды перед запуском</span>
-              </label>
+              <h3>Моды и эмоции</h3>
+              <div class="switch-stack">
+                <label class="switch">
+                  <input type="checkbox" id="autoMods">
+                  <span class="switch__ui"></span>
+                  <span>Обновлять моды перед запуском</span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="autoEmotes">
+                  <span class="switch__ui"></span>
+                  <span>Скачивать эмоции Emotecraft</span>
+                </label>
+              </div>
               <label class="field field--wide"><span>Сервер модов</span><input type="url" id="modsUrl" spellcheck="false"></label>
               <p class="hint">Список берётся из <code>list.json</code>. Файлы, добавленные вручную, не удаляются.</p>
             </div>
@@ -277,6 +298,7 @@
               <div class="about-row"><span>Minecraft</span><b>1.21.1</b></div>
               <div class="about-row"><span>NeoForge</span><b>21.1.267</b></div>
               <div class="about-row"><span>Сервер модов</span><b id="aboutModsHost">dl.vlados63k.bond</b></div>
+              <div class="about-row"><span>Сервер игры</span><b>СарайMINE · 130.61.178.90</b></div>
               <div class="row-buttons">
                 <button class="btn btn--small btn--ghost" id="openConfigDir">Конфигурация</button>
                 <button class="btn btn--small btn--ghost" id="openCrashDir">Крэш-репорты</button>

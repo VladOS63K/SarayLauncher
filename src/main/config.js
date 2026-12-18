@@ -5,6 +5,20 @@ const path = require('node:path');
 const os = require('node:os');
 
 const DEFAULT_MODS_URL = 'https://dl.vlados63k.bond/saray/mods/';
+const DEFAULT_EMOTES_URL = 'https://dl.vlados63k.bond/saray/emotes/';
+
+/** Сервер сборки: добавляется в список серверов при запуске игры. */
+const SERVER_ENTRY = { name: 'СарайMINE', ip: '130.61.178.90' };
+
+/**
+ * Эмоции лежат рядом с модами на том же сервере, поэтому адрес выводим
+ * из адреса модов — если пользователь сменит сервер сборки, поменяется и он.
+ */
+function resolveEmotesUrl(modsBaseUrl) {
+  const raw = String(modsBaseUrl || '').trim();
+  if (/\/mods\/?$/i.test(raw)) return raw.replace(/\/mods\/?$/i, '/emotes/');
+  return DEFAULT_EMOTES_URL;
+}
 
 /**
  * Стартовые значения памяти: примерно половина ОЗУ, но не больше 8 ГБ.
@@ -35,6 +49,7 @@ function defaults() {
     javaPath: null,
     gamePath: null,
     autoUpdateMods: true,
+    autoUpdateEmotes: true,
     modsBaseUrl: DEFAULT_MODS_URL,
     versionId: null,
     window: { width: 1120, height: 720 },
@@ -108,6 +123,9 @@ class ConfigStore {
 module.exports = {
   ConfigStore,
   DEFAULT_MODS_URL,
+  DEFAULT_EMOTES_URL,
+  SERVER_ENTRY,
+  resolveEmotesUrl,
   defaultMemory,
   memoryCeiling,
 };

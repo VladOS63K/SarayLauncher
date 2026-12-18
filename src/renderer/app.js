@@ -51,6 +51,9 @@ const el = {
   modsMissing: $('#modsMissing'),
   modsUser: $('#modsUser'),
   modsList: $('#modsList'),
+  emotesInfo: $('#emotesInfo'),
+  emotesTotal: $('#emotesTotal'),
+  emotesSync: $('#emotesSync'),
   memMin: $('#memMin'),
   memMax: $('#memMax'),
   memRange: $('#memRange'),
@@ -64,8 +67,10 @@ const el = {
   pickGameDir: $('#pickGameDir'),
   openGameDir: $('#openGameDir'),
   openModsDir: $('#openModsDir'),
+  openEmotesDir: $('#openEmotesDir'),
   openLogsDir: $('#openLogsDir'),
   autoMods: $('#autoMods'),
+  autoEmotes: $('#autoEmotes'),
   modsUrl: $('#modsUrl'),
   saveSettings: $('#saveSettings'),
   aboutVersion: $('#aboutVersion'),
@@ -99,6 +104,8 @@ const state = {
   running: false,
   modsBusy: false,
   mods: null,
+  emotesBusy: false,
+  emotes: null,
   view: 'play',
   authTab: 'offline',
   logCount: 0,
@@ -180,6 +187,7 @@ function applyBusyUi() {
   }
   el.modsRefresh.disabled = state.busy || state.modsBusy;
   el.modsSync.disabled = state.busy || state.modsBusy;
+  el.emotesSync.disabled = state.busy || state.emotesBusy || state.modsBusy;
   el.saveSettings.disabled = state.busy;
   el.javaInstall.disabled = state.busy;
   el.javaDetect.disabled = state.busy;
@@ -335,6 +343,9 @@ function renderGameInfo() {
   if (document.activeElement !== el.autoMods) {
     el.autoMods.checked = state.data?.config?.autoUpdateMods !== false;
   }
+  if (document.activeElement !== el.autoEmotes) {
+    el.autoEmotes.checked = state.data?.config?.autoUpdateEmotes !== false;
+  }
 }
 
 function render() {
@@ -343,6 +354,7 @@ function render() {
   renderMemory();
   renderJava();
   renderGameInfo();
+  renderEmotes();
   applyBusyUi();
 }
 
@@ -353,6 +365,7 @@ const STAGE_LABELS = {
   java: 'java',
   game: 'файлы игры',
   mods: 'моды',
+  emotes: 'эмоции',
   launch: 'запуск',
   error: 'ошибка',
   done: 'готово',
@@ -431,6 +444,9 @@ function setView(name) {
   if (name === 'mods' && !state.mods) {
     refreshMods();
   }
+  if (name === 'mods' && !state.emotes) {
+    refreshEmotes();
+  }
 }
 
 function renderMods(data) {
@@ -503,6 +519,66 @@ function renderMods(data) {
     fragment.appendChild(row);
   }
   el.modsList.appendChild(fragment);
+}
+
+/* ---------- эмоции ---------- */
+
+function renderEmotes() {
+  const summary = state.data?.emotesSummary || {};
+  const inspect = state.emotes;
+  const localCount = Number(summary.count) || 0;
+  const listCount = inspect?.counts?.total;
+
+  setText(el.emotesTotal, String(localCount));
+
+  const parts = ['Emotecraft'];
+  if (listCount != null) parts.push(`в списке ${listCount}`);
+  if (summary.updatedAt) {
+    parts.push(`обновлено ${new Date(summary.updatedAt).toLocaleString('ru-RU')}`);
+  }
+  if (state.data?.config?.autoUpdateEmotes === false) parts.push('автообновление выключено');
+  if (state.emotesBusy || state.data?.emotesSyncing) parts.push('скачиваются…');
+  else if (inspect?.error) parts.push('сервер недоступен');
+
+  setText(el.emotesInfo, parts.join(' · '));
+}
+
+async function refreshEmotes() {
+  if (state.emotesBusy) return;
+  state.emotesBusy = true;
+  applyBusyUi();
+  renderEmotes();
+  try {
+    state.emotes = await call(api.inspectEmotes());
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    state.emotesBusy = false;
+    renderEmotes();
+    applyBusyUi();
+  }
+}
+
+async function syncEmotes() {
+  if (state.emotesBusy) return;
+  state.emotesBusy = true;
+  el.emotesSync.textContent = 'Обновление…';
+  applyBusyUi();
+  renderEmotes();
+  try {
+    const result = await call(api.syncEmotes());
+    toast(`Эмоции: загружено ${result.downloaded}, удалено ${result.removed.length}.`, 'info');
+    state.emotes = await call(api.inspectEmotes()).catch(() => state.emotes);
+  } catch (error) {
+    toast(error.message, error.code === 'PARTIAL_SYNC' ? 'warn' : 'error');
+    state.emotes = await call(api.inspectEmotes()).catch(() => state.emotes);
+  } finally {
+    state.emotesBusy = false;
+    el.emotesSync.textContent = 'Обновить';
+    await refreshState().catch(() => {});
+    renderEmotes();
+    applyBusyUi();
+  }
 }
 
 async function refreshMods() {
@@ -731,6 +807,7 @@ async function saveSettings() {
     const data = await call(api.updateSettings({
       memory: { min, max },
       autoUpdateMods: el.autoMods.checked,
+      autoUpdateEmotes: el.autoEmotes.checked,
       modsBaseUrl,
     }));
     state.data = data;
@@ -865,6 +942,7 @@ function bindEvents() {
 
   el.modsRefresh.addEventListener('click', refreshMods);
   el.modsSync.addEventListener('click', syncMods);
+  el.emotesSync.addEventListener('click', syncEmotes);
 
   el.clearLog.addEventListener('click', () => {
     el.consoleBody.replaceChildren();
@@ -893,6 +971,7 @@ function bindEvents() {
   el.pickGameDir.addEventListener('click', pickGameDir);
   el.openGameDir.addEventListener('click', () => api.openPath('game'));
   el.openModsDir.addEventListener('click', () => api.openPath('mods'));
+  el.openEmotesDir.addEventListener('click', () => api.openPath('emotes'));
   el.openLogsDir.addEventListener('click', () => api.openPath('logs'));
   el.openConfigDir.addEventListener('click', () => api.openPath('config'));
   el.openCrashDir.addEventListener('click', () => api.openPath('crashReports'));
